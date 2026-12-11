@@ -1,18 +1,21 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { loginErrorMessage, startGoogleLogin } from '../utils/googleLogin';
+import { isInAppBrowser, loginErrorMessage, startGoogleLogin } from '../utils/googleLogin';
+import { getFirebaseAuth } from '@/shared/lib/firebase';
 import { AlertDialog } from '@/shared/ui/AlertDialog';
 
 export function GoogleLoginButton() {
   const queryClient = useQueryClient();
   const { data: redirectError } = useQuery({
     queryKey: ['authError'],
-    queryFn: () => null as string | null,
+    queryFn: () => queryClient.getQueryData<string | null>(['authError']) ?? null,
+    enabled: false,
     staleTime: Infinity,
     initialData: null,
   });
   const [pending, setPending] = useState(false);
   const [localError, setLocalError] = useState('');
+  const inApp = isInAppBrowser();
   const error = localError || redirectError || '';
 
   async function signIn() {
@@ -20,9 +23,14 @@ export function GoogleLoginButton() {
     setLocalError('');
     queryClient.setQueryData(['authError'], null);
     try {
-      await startGoogleLogin();
+      const mode = await startGoogleLogin();
+      if (mode === 'redirect') return;
+      if (!getFirebaseAuth().currentUser) {
+        setLocalError('로그인 결과를 확인하지 못했습니다. 다시 시도해 주세요.');
+      }
     } catch (caught) {
       setLocalError(loginErrorMessage(caught));
+    } finally {
       setPending(false);
     }
   }
@@ -43,6 +51,11 @@ export function GoogleLoginButton() {
         </svg>
         Google로 로그인
       </button>
+      {inApp ? (
+        <p className="mt-3 max-w-xs text-center text-sm text-muted">
+          카카오톡·인스타그램 등 앱 안 브라우저에서는 Google 로그인이 막힐 수 있습니다. 오른쪽 위 메뉴에서 Safari 또는 Chrome으로 열어 주세요.
+        </p>
+      ) : null}
       {error ? <AlertDialog title="로그인" description={error} onClose={() => {
         setLocalError('');
         queryClient.setQueryData(['authError'], null);
