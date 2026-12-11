@@ -10,11 +10,6 @@ export function isInAppBrowser() {
   return /; wv\)|WebView/i.test(ua);
 }
 
-function shouldUseRedirect() {
-  if (isInAppBrowser()) return true;
-  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-}
-
 export function loginErrorMessage(error: unknown) {
   if (usesAuthEmulator()) {
     return '지금은 Auth 에뮬레이터에 연결되어 실제 Google 로그인을 쓸 수 없습니다. npm run dev 로 실행해 주세요.';
@@ -56,10 +51,6 @@ export function googleProvider() {
 export async function startGoogleLogin(): Promise<'popup' | 'redirect'> {
   const auth = getFirebaseAuth();
   const provider = googleProvider();
-  if (shouldUseRedirect()) {
-    await signInWithRedirect(auth, provider);
-    return 'redirect';
-  }
   try {
     await signInWithPopup(auth, provider);
     return 'popup';
@@ -67,7 +58,6 @@ export async function startGoogleLogin(): Promise<'popup' | 'redirect'> {
     const canRedirect = error instanceof FirebaseError && (
       error.code === 'auth/popup-blocked'
       || error.code === 'auth/operation-not-supported-in-this-environment'
-      || error.code === 'auth/internal-error'
     );
     if (canRedirect) {
       await signInWithRedirect(auth, provider);

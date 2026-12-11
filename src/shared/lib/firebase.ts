@@ -2,6 +2,7 @@ import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
+  browserSessionPersistence,
   connectAuthEmulator,
   getAuth,
   indexedDBLocalPersistence,
@@ -62,7 +63,7 @@ export function getFirebaseAuth() {
   if (!authInstance) {
     try {
       authInstance = initializeAuth(app, {
-        persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+        persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
         popupRedirectResolver: browserPopupRedirectResolver,
       });
     } catch {

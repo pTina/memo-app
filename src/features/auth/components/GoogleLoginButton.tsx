@@ -22,16 +22,20 @@ export function GoogleLoginButton() {
     setPending(true);
     setLocalError('');
     queryClient.setQueryData(['authError'], null);
+    let redirecting = false;
     try {
       const mode = await startGoogleLogin();
-      if (mode === 'redirect') return;
-      if (!getFirebaseAuth().currentUser) {
-        setLocalError('로그인 결과를 확인하지 못했습니다. 다시 시도해 주세요.');
+      if (mode === 'redirect') {
+        redirecting = true;
+        return;
       }
+      const signedIn = getFirebaseAuth().currentUser;
+      if (signedIn) queryClient.setQueryData(['auth'], signedIn);
+      else setLocalError('로그인 결과를 확인하지 못했습니다. 다시 시도해 주세요.');
     } catch (caught) {
       setLocalError(loginErrorMessage(caught));
     } finally {
-      setPending(false);
+      if (!redirecting) setPending(false);
     }
   }
 
