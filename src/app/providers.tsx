@@ -6,6 +6,7 @@ import { useAuth, useAuthListener } from '@/features/auth/hooks/useAuth';
 import { useFontFace } from '@/features/font/hooks/useFontFace';
 import { useFonts } from '@/features/font/hooks/useFonts';
 import { memoApi } from '@/features/memo/api/memoApi';
+import { useMemoListSync } from '@/features/memo/hooks/useMemoSync';
 import { SecretWarningDialog } from '@/features/security/components/SecretWarningDialog';
 import { queryClient } from '@/shared/lib/queryClient';
 import { usesCloudStorage } from '@/shared/lib/firebase';
@@ -31,6 +32,11 @@ function RegisterFonts() {
   return null;
 }
 
+function SyncMemos() {
+  useMemoListSync();
+  return null;
+}
+
 function CloudReadyEffects() {
   const ready = useAuthListener();
   const { data: user } = useAuth();
@@ -39,6 +45,7 @@ function CloudReadyEffects() {
     <>
       <PurgeExpired />
       <RegisterFonts />
+      <SyncMemos />
     </>
   );
 }

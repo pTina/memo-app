@@ -101,6 +101,14 @@ export const localAdapter: StorageAdapter = {
     return enqueue(() => readMemos().find((memo) => memo.id === id) ?? null);
   },
 
+  subscribeMemos() {
+    return () => undefined;
+  },
+
+  subscribeMemo() {
+    return () => undefined;
+  },
+
   saveMemo(memo) {
     return enqueue(() => {
       updateMemosNow((memos) => {

@@ -171,10 +171,16 @@ export function MemoEditor({ memo, dateWithTime, onDeleted }: MemoEditorProps) {
   }
 
   useEffect(() => {
-    if (memo.updatedAt < memoRef.current.updatedAt) return;
+    if (memo.updatedAt <= memoRef.current.updatedAt) return;
+    if (draftRef.current && draftRef.current.updatedAt > memo.updatedAt) return;
+    memoRef.current = memo;
+    titleRef.current = memo.title;
+    setTitle(memo.title);
     setFontId(memo.fontId);
-    memoRef.current = { ...memoRef.current, fontId: memo.fontId };
-  }, [memo.fontId, memo.updatedAt]);
+    setUpdatedAt(memo.updatedAt);
+    const current = editorRef.current;
+    if (current) current.commands.setContent(memo.content, { emitUpdate: false });
+  }, [memo]);
 
   useEffect(() => {
     function onHide() {

@@ -1,7 +1,7 @@
-import { deleteDoc, deleteField, doc, getDoc, getDocs, collection, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, deleteField, doc, getDoc, getDocs, collection, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { gateSecrets } from '@/features/security/utils/secretGate';
 import type { JSONContent } from '@tiptap/core';
-import type { FontFile, MemoSummary, Settings } from '@/shared/types';
+import type { FontFile, Memo, MemoSummary, Settings } from '@/shared/types';
 import { defaultSettings, toMemoSummary } from '@/shared/types';
 import { getFirebaseAuth, getFirebaseDb } from '../lib/firebase';
 import type { StorageAdapter } from './adapter';
@@ -85,6 +85,14 @@ function emptyDoc(): JSONContent {
   return { type: 'doc', content: [] };
 }
 
+function toMemo(data: MemoSummary & { content?: unknown }, bodyContent?: unknown): Memo {
+  const legacy = data.content && typeof data.content === 'object' ? data.content as JSONContent : emptyDoc();
+  const content = bodyContent && typeof bodyContent === 'object'
+    ? bodyContent as JSONContent
+    : legacy;
+  return { ...toMemoSummary(data), content };
+}
+
 function memoRef(userId: string, id: string) {
   return doc(getFirebaseDb(), 'users', userId, 'memos', id);
 }
@@ -107,6 +115,79 @@ export const firebaseAdapter: StorageAdapter = {
     });
   },
 
+  subscribeMemos(onChange) {
+    try {
+      const userId = uid();
+      return onSnapshot(collection(getFirebaseDb(), 'users', userId, 'memos'), (snap) => {
+        if (snap.metadata.hasPendingWrites) return;
+        onChange(snap.docs.map((row) => ({ id: row.id, ...row.data() })).filter(isMemoSummary).map(toMemoSummary));
+      }, () => undefined);
+    } catch {
+      return () => undefined;
+    }
+  },
+
+  subscribeMemo(id, onChange) {
+    try {
+      const userId = uid();
+      let summary: (MemoSummary & { content?: unknown }) | null = null;
+      let bodyContent: unknown;
+      let summaryReady = false;
+      let bodyReady = false;
+      let emitTimer: number | null = null;
+
+      function emit() {
+        if (!summaryReady) return;
+        if (!summary) {
+          onChange(null);
+          return;
+        }
+        if (!bodyReady && !summary.content) return;
+        onChange(toMemo(summary, bodyReady ? bodyContent : summary.content));
+      }
+
+      function scheduleEmit() {
+        if (emitTimer) window.clearTimeout(emitTimer);
+        emitTimer = window.setTimeout(() => {
+          emitTimer = null;
+          emit();
+        }, 30);
+      }
+
+      const stopSummary = onSnapshot(memoRef(userId, id), (snap) => {
+        if (snap.metadata.hasPendingWrites) return;
+        summaryReady = true;
+        if (!snap.exists()) {
+          summary = null;
+          if (emitTimer) window.clearTimeout(emitTimer);
+          emit();
+          return;
+        }
+        const data = { id: snap.id, ...snap.data() };
+        summary = isMemoSummary(data) ? data : null;
+        scheduleEmit();
+      }, () => undefined);
+
+      const stopBody = onSnapshot(bodyRef(userId, id), (snap) => {
+        if (snap.metadata.hasPendingWrites) return;
+        bodyReady = true;
+        bodyContent = snap.data()?.content;
+        scheduleEmit();
+      }, () => {
+        bodyReady = true;
+        scheduleEmit();
+      });
+
+      return () => {
+        if (emitTimer) window.clearTimeout(emitTimer);
+        stopSummary();
+        stopBody();
+      };
+    } catch {
+      return () => undefined;
+    }
+  },
+
   getMemo(id) {
     return enqueue(async () => {
       try {
@@ -115,20 +196,14 @@ export const firebaseAdapter: StorageAdapter = {
         if (!snap.exists()) return null;
         const data = { id: snap.id, ...snap.data() };
         if (!isMemoSummary(data)) return null;
-        const legacy = data as MemoSummary & { content?: unknown };
-        let content = legacy.content && typeof legacy.content === 'object'
-          ? legacy.content as JSONContent
-          : emptyDoc();
+        let bodyContent: unknown;
         try {
           const bodySnap = await withTimeout(getDoc(bodyRef(userId, id)));
-          const body = bodySnap.data();
-          if (body && typeof body.content === 'object' && body.content) {
-            content = body.content as JSONContent;
-          }
+          bodyContent = bodySnap.data()?.content;
         } catch {
           // 본문 하위 문서가 없거나 규칙이 아직 없으면 목록 문서의 기존 content를 사용합니다.
         }
-        return { ...toMemoSummary(data), content };
+        return toMemo(data, bodyContent);
       } catch {
         return null;
       }

@@ -5,6 +5,7 @@ import { toMemoSummary } from '@/shared/types';
 import { isDraft } from '../utils/draftMemos';
 import { memoApi } from '../api/memoApi';
 import { findCachedMemo } from './memoCache';
+import { useMemoLive } from './useMemoSync';
 
 function emptyDoc(): JSONContent {
   return { type: 'doc', content: [] };
@@ -16,6 +17,7 @@ function isFullMemo(value: Memo | MemoSummary): value is Memo {
 
 export function useMemo(id: string) {
   const queryClient = useQueryClient();
+  useMemoLive(id);
   return useQuery({
     queryKey: ['memo', id],
     queryFn: async (): Promise<Memo | null> => {
